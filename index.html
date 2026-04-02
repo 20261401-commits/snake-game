@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>네온 뱀 게임</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #111;
+            color: #0f0;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        canvas {
+            border: 2px solid #0f0;
+            box-shadow: 0 0 20px #0f0;
+            background-color: #000;
+        }
+        .scoreboard {
+            display: flex;
+            gap: 30px;
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            text-shadow: 0 0 10px #0f0;
+        }
+        .controls {
+            margin-top: 20px;
+            color: #888;
+            font-size: 16px;
+        }
+        .controls span {
+            color: #0f0;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="scoreboard">
+        <div>SCORE: <span id="score">0</span></div>
+        <div>BEST: <span id="highScore">0</span></div>
+    </div>
+    
+    <canvas id="gameCanvas" width="400" height="400"></canvas>
+    
+    <div class="controls">
+        <span>방향키</span>: 이동 | <span>Space</span>: 일시정지
+    </div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        const scoreElement = document.getElementById("score");
+        const highScoreElement = document.getElementById("highScore");
+
+        const box = 20; // 그리드 크기
+        let snake = [{x: 10 * box, y: 10 * box}]; // 뱀 시작 위치
+        let food = spawnFood();
+        let score = 0;
+        let d = "RIGHT";
+        let isPaused = false;
+        let gameLoop;
+
+        // 로컬 스토리지에서 최고 점수 불러오기
+        let highScore = localStorage.getItem("snakeHighScore") || 0;
+        highScoreElement.innerText = highScore;
+
+        // 키보드 이벤트
+        document.addEventListener("keydown", direction);
+
+        function direction(event) {
+            if(event.key === "ArrowLeft" && d !== "RIGHT") d = "LEFT";
+            else if(event.key === "ArrowUp" && d !== "DOWN") d = "UP";
+            else if(event.key === "ArrowRight" && d !== "LEFT") d = "RIGHT";
+            else if(event.key === "ArrowDown" && d !== "UP") d = "DOWN";
+            else if(event.key === " ") togglePause();
+        }
+
+        // 일시정지 토글
+        function togglePause() {
+            isPaused = !isPaused;
+            if(isPaused) {
+                ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = "#0f0";
+                ctx.font = "bold 40px Courier New";
+                ctx.textAlign = "center";
+                ctx.fillText("PAUSED", canvas.width / 2, canvas.height / 2 + 10);
+            }
+        }
+
+        // 먹이 생성 (뱀 몸통과 안 겹치게)
+        function spawnFood() {
+            return {
+                x: Math.floor(Math.random() * 20) * box,
+                y: Math.floor(Math.random() * 20) * box
+            };
+        }
+
+        // 자기 몸과 충돌했는지 확인
+        function collision(head, array) {
+            for(let i = 0; i < array.length; i++) {
+                if(head.x === array[i].x && head.y === array[i].y) return true;
+            }
+            return false;
+        }
+
+        // 게임 렌더링
+        function draw() {
+            if(isPaused) return;
+
+            // 배경
+            ctx.fillStyle = "#000";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 뱀 그리기
+            for(let i = 0; i < snake.length; i++) {
+                ctx.fillStyle = (i === 0) ? "#0f0" : "#008800"; // 머리 밝게, 몸통 어둡게
+                ctx.fillRect(snake[i].x, snake[i].y, box, box);
+                ctx.strokeStyle = "#000";
+                ctx.strokeRect(snake[i].x, snake[i].y, box, box);
+            }
+
+            // 먹이 그리기 (빨간색)
+            ctx.fillStyle = "#f00";
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = "#f00";
+            ctx.fillRect(food.x, food.y, box, box);
+            ctx.shadowBlur = 0; // 그림자 초기화
+
+            // 머리 좌표
+            let snakeX = snake[0].x;
+            let snakeY = snake[0].y;
+
+            // 방향 이동
+            if(d === "LEFT") snakeX -= box;
+            if(d === "UP") snakeY -= box;
+            if(d === "RIGHT") snakeX += box;
+            if(d === "DOWN") snakeY += box;
+
+            // 먹이 먹었을 때
+            if(snakeX === food.x && snakeY === food.y) {
+                score++;
+                scoreElement.innerText = score;
+                
+                // 최고 점수 갱신
+                if(score > highScore) {
+                    highScore = score;
+                    highScoreElement.innerText = highScore;
+                    localStorage.setItem("snakeHighScore", highScore);
+                }
+                
+                food = spawnFood();
+            } else {
+                snake.pop(); // 안 먹었으면 꼬리 자르기
+            }
+
+            let newHead = {x: snakeX, y: snakeY};
+
+            // 게임 오버 조건 (벽 충돌 또는 자기 몸 충돌)
+            if(snakeX < 0 || snakeX >= canvas.width || snakeY < 0 || snakeY >= canvas.height || collision(newHead, snake)) {
+                clearInterval(gameLoop);
+                ctx.fillStyle = "rgba(255, 0, 0, 0.2)";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                setTimeout(() => {
+                    alert("게임 오버! 이번 점수: " + score);
+                    location.reload();
+                }, 100);
+            }
+
+            snake.unshift(newHead);
+        }
+
+        // 0.1초마다 실행
+        gameLoop = setInterval(draw, 100);
+    </script>
+</body>
+</html>
